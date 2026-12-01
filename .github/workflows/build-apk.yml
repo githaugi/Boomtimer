@@ -1,0 +1,56 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Install dependencies
+        run: npm install
+
+      # Bundle the clock font into the app so it works offline
+      - name: Copy font into app
+        run: |
+          mkdir -p www/fonts
+          cp node_modules/@fontsource/share-tech-mono/files/share-tech-mono-latin-400-normal.woff2 www/fonts/
+
+      - name: Add Android platform and sync web files
+        run: |
+          npx cap add android
+          npx cap sync android
+
+      # Replace the default app icon with the 00:00 icon
+      - name: Apply app icon
+        run: cp -r icons/res/* android/app/src/main/res/
+
+      # Same signing key on every build, so a new APK installs over the old one
+      - name: Use fixed debug keystore
+        run: |
+          mkdir -p ~/.android
+          cp keystore/debug.keystore ~/.android/debug.keystore
+
+      - name: Build debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: boomtimer-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
